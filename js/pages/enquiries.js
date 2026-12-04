@@ -83,14 +83,7 @@ window.enquiriesPage = {
               <td>${this.serviceLabel(e.service_type)}</td>
               <td>${e.subject || '—'}</td>
               <td><span class="badge ${utils.badgeClassForStatus(e.status)}">${this.statusLabel(e.status)}</span></td>
-              <td class="table-actions">
-                <button class="btn btn-sm btn-secondary view-btn" data-id="${e.id}">View</button>
-                ${canWrite ? `
-                  ${e.status !== 'IN_PROGRESS' ? `<button class="btn btn-sm btn-secondary progress-btn" data-id="${e.id}">In Progress</button>` : ''}
-                  ${e.status !== 'RESOLVED' ? `<button class="btn btn-sm btn-primary resolve-btn" data-id="${e.id}">Resolve</button>` : ''}
-                  <button class="btn btn-sm btn-danger delete-btn" data-id="${e.id}">Delete</button>
-                ` : ''}
-              </td>
+              <td class="table-actions">${rowMenu.kebab({ id: e.id })}</td>
             </tr>
           `).join('')}
         </tbody>
@@ -104,6 +97,8 @@ window.enquiriesPage = {
       </div>
     `;
 
+    rowMenu.close();
+
     target.querySelector('#enquiries-prev').addEventListener('click', () => {
       this.state.page -= 1;
       this.renderTable();
@@ -113,11 +108,25 @@ window.enquiriesPage = {
       this.renderTable();
     });
 
-    utils.qsa('.view-btn', target).forEach(btn => {
+    // Three-dots actions menu (View always; status/delete for management roles)
+    utils.qsa('[data-menu-toggle]', target).forEach(btn => {
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         const enquiry = this.state.data.find(e => e.id == btn.dataset.id);
-        this.openViewModal(enquiry);
+        if (!enquiry) return;
+        const items = [{ act: 'view', label: 'View' }];
+        if (canWrite) {
+          if (enquiry.status !== 'IN_PROGRESS') items.push({ act: 'progress', label: 'Mark In Progress' });
+          if (enquiry.status !== 'RESOLVED') items.push({ act: 'resolve', label: 'Mark Resolved' });
+          items.push({ act: 'delete', label: 'Delete', danger: true });
+        }
+        rowMenu.toggle(btn, items, (act) => {
+          if (act === 'view') this.openViewModal(enquiry);
+          else if (!canWrite) return;
+          else if (act === 'progress') this.updateStatus(enquiry.id, 'IN_PROGRESS');
+          else if (act === 'resolve') this.updateStatus(enquiry.id, 'RESOLVED');
+          else if (act === 'delete') this.deleteEnquiry(enquiry.id);
+        });
       });
     });
 
@@ -129,26 +138,6 @@ window.enquiriesPage = {
       });
     });
 
-    if (!canWrite) return;
-
-    utils.qsa('.resolve-btn', target).forEach(btn => {
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        this.updateStatus(btn.dataset.id, 'RESOLVED');
-      });
-    });
-    utils.qsa('.progress-btn', target).forEach(btn => {
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        this.updateStatus(btn.dataset.id, 'IN_PROGRESS');
-      });
-    });
-    utils.qsa('.delete-btn', target).forEach(btn => {
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        this.deleteEnquiry(btn.dataset.id);
-      });
-    });
   },
 
   serviceLabel(value) {

@@ -96,7 +96,7 @@ window.workspaceTagsPage = {
               ${canWrite ? `
                 <td class="table-actions">
                   ${!t.is_available
-                    ? `<button class="btn btn-sm btn-secondary release-btn" data-id="${t.id}" data-tag="${t.tag_code}" data-customer="${t.booking_customer_name || 'this customer'}">Force Release</button>`
+                    ? `<button class="btn btn-sm btn-secondary release-btn" data-id="${t.id}" data-tag="${t.tag_code}" data-customer="${t.booking_customer_name || 'this customer'}" data-booking="${(t.current_booking && typeof t.current_booking === 'object' ? t.current_booking.id : t.current_booking) || ''}">Force Release</button>`
                     : (canDelete ? `<button class="btn btn-sm btn-danger delete-btn" data-id="${t.id}" data-tag="${t.tag_code}">Delete</button>` : '—')}
                 </td>
               ` : ''}
@@ -125,7 +125,7 @@ window.workspaceTagsPage = {
     if (!canWrite) return;
 
     utils.qsa('.release-btn', target).forEach(btn => {
-      btn.addEventListener('click', () => this.confirmRelease(btn.dataset.id, btn.dataset.tag, btn.dataset.customer));
+      btn.addEventListener('click', () => this.confirmRelease(btn.dataset.id, btn.dataset.tag, btn.dataset.customer, btn.dataset.booking));
     });
 
     if (canDelete) {
@@ -135,7 +135,7 @@ window.workspaceTagsPage = {
     }
   },
 
-  confirmRelease(id, tagCode, customerName) {
+  confirmRelease(id, tagCode, customerName, bookingId) {
     if (!this.canWrite()) return;
 
     const overlay = utils.el(`
@@ -158,13 +158,41 @@ window.workspaceTagsPage = {
     overlay.querySelector('#release-confirm').addEventListener('click', async () => {
       try {
         await api.patch(`${CONFIG.ENDPOINTS.WORKSPACE_TAGS}${id}/`, { is_available: true, current_booking: null });
-        toast.success('Tag released');
+
+        // The booking must no longer show as ACTIVE once its tag is released.
+        let bookingUpdated = true;
+        try {
+          await this.endBooking(bookingId, tagCode);
+        } catch (bookingErr) {
+          bookingUpdated = false;
+        }
+
+        if (bookingUpdated) {
+          toast.success('Tag released');
+        } else {
+          toast.error('Tag released, but the booking status could not be updated');
+        }
         overlay.remove();
         this.load();
       } catch (err) {
         toast.error(err.message);
       }
     });
+  },
+
+  // Marks the booking that held this tag as EXPIRED (no longer ACTIVE).
+  // Uses the booking id from the tag when available; otherwise finds the
+  // ACTIVE booking that holds this tag code.
+  async endBooking(bookingId, tagCode) {
+    let id = bookingId;
+    if (!id) {
+      const data = await api.get(CONFIG.ENDPOINTS.BOOKINGS);
+      const bookings = data.results || data || [];
+      const match = bookings.find(b => b.tag_code === tagCode && b.status === 'ACTIVE');
+      if (!match) return; // nothing to update
+      id = match.id;
+    }
+    await api.patch(`${CONFIG.ENDPOINTS.BOOKINGS}${id}/`, { status: 'EXPIRED' });
   },
 
   confirmDelete(id, tagCode) {

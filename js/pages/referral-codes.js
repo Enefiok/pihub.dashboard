@@ -195,6 +195,7 @@
 
   /* ---------- table ---------- */
   function renderTable() {
+    rowMenu.close();
     const content = q('#rc-content');
     if (!rows.length) {
       const filtered = !!(filters.influencer || filters.is_active || filters.search);
@@ -249,13 +250,7 @@
                 <td class="rf-nowrap">${S.esc(usageText(c))}</td>
                 <td>${statusBadge(c)}</td>
                 <td>${S.esc(coursesLabel(c))}</td>
-                <td>
-                  <div class="table-actions" style="flex-wrap:wrap;">
-                    <button type="button" class="btn btn-sm btn-secondary" data-act="edit" data-id="${id}" data-lock>Edit</button>
-                    <button type="button" class="btn btn-sm btn-secondary" data-act="${active ? 'deactivate' : 'activate'}" data-id="${id}" data-lock>${active ? 'Deactivate' : 'Activate'}</button>
-                    <button type="button" class="btn btn-sm btn-danger" data-act="delete" data-id="${id}" data-lock>Delete</button>
-                  </div>
-                </td>
+                <td>${rowMenu.kebab({ id: c.id })}</td>
               </tr>`;
             }).join('')}
           </tbody>
@@ -368,6 +363,27 @@
     await load();
   }
 
+  /* ---------- code generation ---------- */
+  // Influencer's first name (letters/digits only, lowercase) + a random number,
+  // e.g. "jude" -> jude123 or jude11.
+  function generateCode(influencerId) {
+    const inf = influencerList.find((i) => String(i.id) === String(influencerId));
+    const fullName = (inf && S.str(inf.name)) || '';
+    let base = fullName.split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!base) base = 'code';
+    base = base.slice(0, 20);
+
+    let n;
+    if (window.crypto && window.crypto.getRandomValues) {
+      const buf = new Uint32Array(1);
+      window.crypto.getRandomValues(buf);
+      n = buf[0] % 990;
+    } else {
+      n = Math.floor(Math.random() * 990);
+    }
+    return base + (n + 10); // 10-999
+  }
+
   /* ---------- generated code popup ---------- */
   function showGeneratedCode(code) {
     const m = S.modal({
@@ -440,7 +456,7 @@
           <input class="form-input rf-code" name="code" maxlength="50" autocomplete="off"
             value="${S.esc(val('code'))}"
             ${isEdit ? 'readonly' : 'placeholder="Leave blank to auto-generate"'} />
-          <div class="rf-hint">${isEdit ? 'The code cannot be changed after it is created.' : 'Leave blank and the system will generate a code for you.'}</div>
+          <div class="rf-hint">${isEdit ? 'The code cannot be changed after it is created.' : 'Leave blank to generate a code from the influencer\'s name, e.g. jude123.'}</div>
           <div class="rf-field-error" data-error-for="code"></div>
         </div>
 
@@ -585,7 +601,9 @@
         is_active: field('is_active').checked,
       };
       if (commission !== null) body.commission_percent = commission;
-      if (!isEdit) body.code = code;
+      // Blank code on create: generate one here instead of relying on the server.
+      const autoGenerate = !isEdit && !code;
+      if (!isEdit) body.code = autoGenerate ? generateCode(influencer) : code;
 
       if (!lookupFailed.courses) {
         body.applicable_courses = Array.from(
@@ -600,14 +618,26 @@
       try {
         let res;
         if (isEdit) res = await api.patch(detailUrl(row.id), body);
-        else res = await api.post(EP.REFERRAL_CODES, body);
+        else if (autoGenerate) {
+          // If a generated code happens to already exist, try a new one.
+          for (let attempt = 0; ; attempt += 1) {
+            try {
+              res = await api.post(EP.REFERRAL_CODES, body);
+              break;
+            } catch (postErr) {
+              const codeError = S.parseFormErrors(postErr, FIELDS).fields.code;
+              if (!codeError || attempt >= 4) throw postErr;
+              body.code = generateCode(influencer);
+            }
+          }
+        } else res = await api.post(EP.REFERRAL_CODES, body);
 
         m.locked = false;
         m.close();
         setActing(false);
 
-        const generated = S.str(res && res.code);
-        if (!isEdit && !code && generated) {
+        const generated = S.str(res && res.code) || (autoGenerate ? body.code : null);
+        if (autoGenerate && generated) {
           showGeneratedCode(generated);
         } else {
           S.notifySuccess(isEdit ? 'Referral code updated.' : 'Referral code created.');
@@ -653,6 +683,24 @@
       filters.influencer = '';
       filters.is_active = '';
       return load();
+    }
+
+    if (btn.hasAttribute('data-menu-toggle')) {
+      const row = findRow(btn.dataset.id);
+      if (!row) return;
+      const active = row.is_active !== false;
+      rowMenu.toggle(btn, [
+        { act: 'edit', label: 'Edit' },
+        { act: active ? 'deactivate' : 'activate', label: active ? 'Deactivate' : 'Activate' },
+        { act: 'delete', label: 'Delete', danger: true },
+      ], (menuAct) => {
+        if (loading || acting) return;
+        if (menuAct === 'edit') openForm(row);
+        else if (menuAct === 'deactivate') setActive(row.id, false);
+        else if (menuAct === 'activate') setActive(row.id, true);
+        else if (menuAct === 'delete') deleteCode(row.id);
+      });
+      return;
     }
 
     const act = btn.dataset.act;
