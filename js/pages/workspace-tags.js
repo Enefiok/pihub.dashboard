@@ -92,7 +92,7 @@ window.workspaceTagsPage = {
             <tr>
               <td style="font-family:monospace;">${t.tag_code || '—'}</td>
               <td><span class="badge ${t.is_available ? 'badge-success' : 'badge-warning'}">${t.is_available ? 'Available' : 'In Use'}</span></td>
-              <td>${t.booking_customer_name || '—'}</td>
+              <td>${!t.is_available && t.booking_customer_name ? t.booking_customer_name : '—'}</td>
               ${canWrite ? `
                 <td class="table-actions">
                   ${!t.is_available
