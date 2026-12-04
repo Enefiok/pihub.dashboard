@@ -29,6 +29,10 @@
   const lookupFailed = { courses: false, influencers: false };
   let lookupsReady = Promise.resolve();
 
+  // Pagination: show only PAGE_SIZE codes at a time
+  const PAGE_SIZE = 5;
+  let page = 1;
+
   let loading = false;
   let acting = false;
   let reqId = 0;
@@ -201,6 +205,14 @@
       return;
     }
 
+    const total = rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    page = Math.min(Math.max(1, page), totalPages);
+    const startIdx = (page - 1) * PAGE_SIZE;
+    const pageItems = rows.slice(startIdx, startIdx + PAGE_SIZE);
+    const rangeStart = startIdx + 1;
+    const rangeEnd = startIdx + pageItems.length;
+
     content.innerHTML = `
       <div class="table-wrapper">
         <table class="data-table">
@@ -218,7 +230,7 @@
             </tr>
           </thead>
           <tbody>
-            ${rows.map((c) => {
+            ${pageItems.map((c) => {
               const id = S.esc(c.id);
               const code = S.str(c.code) || '';
               const active = c.is_active !== false;
@@ -248,6 +260,13 @@
             }).join('')}
           </tbody>
         </table>
+        <div class="table-pagination">
+          <span class="table-pagination-info">${rangeStart}–${rangeEnd} of ${total}</span>
+          <div class="table-pagination-controls">
+            <button type="button" class="btn btn-sm btn-secondary" id="rc-prev" ${page <= 1 ? 'disabled' : ''}>Previous</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="rc-next" ${page >= totalPages ? 'disabled' : ''}>Next</button>
+          </div>
+        </div>
       </div>`;
   }
 
@@ -617,7 +636,16 @@
     if (!btn || !root.contains(btn) || btn.disabled) return;
 
     if (btn.id === 'rc-add') return openForm(null);
+    if (btn.id === 'rc-prev') {
+      page -= 1;
+      return renderTable();
+    }
+    if (btn.id === 'rc-next') {
+      page += 1;
+      return renderTable();
+    }
     if (btn.id === 'rc-reset') {
+      page = 1;
       q('#rc-search').value = '';
       q('#rc-influencer').value = '';
       q('#rc-active').value = '';
@@ -642,15 +670,18 @@
     const id = e.target.id;
     if (id === 'rc-influencer') {
       filters.influencer = e.target.value;
+      page = 1;
       load();
     } else if (id === 'rc-active') {
       filters.is_active = e.target.value;
+      page = 1;
       load();
     }
   }
 
   const onSearchInput = utils.debounce(() => {
     filters.search = q('#rc-search').value.trim();
+    page = 1;
     load();
   }, 400);
 
@@ -665,6 +696,7 @@
 
     root = container;
     rows = [];
+    page = 1;
     filters.influencer = '';
     filters.is_active = '';
     filters.search = '';

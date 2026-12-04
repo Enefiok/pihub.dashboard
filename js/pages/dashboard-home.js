@@ -3,7 +3,10 @@
    ========================================================================== */
 
 window.dashboardHomePage = {
+  state: { data: [], page: 1, pageSize: 5 },
+
   async render(container) {
+    this.state.page = 1;
     container.innerHTML = `
       <div class="metrics-grid" id="metrics-grid">
         ${this.metricSkeleton()}
@@ -106,20 +109,11 @@ window.dashboardHomePage = {
         return;
       }
 
-      const recent = bookings
+      this.state.data = bookings
         .slice()
-        .sort((a, b) => new Date(b.start_date) - new Date(a.start_date))
-        .slice(0, 5);
-
-      listEl.innerHTML = recent.map(b => `
-        <div class="recent-activity-item">
-          <span>
-            <strong>${b.customer_name || 'Guest'}</strong>
-            booked <strong>${b.workspace_plan_name || 'a workspace'}</strong>
-          </span>
-          <span class="badge ${utils.badgeClassForStatus(b.status)}">${b.status || '—'}</span>
-        </div>
-      `).join('');
+        .sort((a, b) => new Date(b.start_date) - new Date(a.start_date));
+      this.state.page = 1;
+      this.renderActivity();
     } catch (err) {
       listEl.innerHTML = `
         <div class="empty-state">
@@ -128,5 +122,48 @@ window.dashboardHomePage = {
         </div>
       `;
     }
+  },
+
+  renderActivity() {
+    const listEl = document.getElementById('recent-activity');
+    if (!listEl) return;
+
+    // Pagination: show only `pageSize` activities at a time
+    const total = this.state.data.length;
+    const { pageSize } = this.state;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    this.state.page = Math.min(Math.max(1, this.state.page), totalPages);
+    const startIdx = (this.state.page - 1) * pageSize;
+    const pageItems = this.state.data.slice(startIdx, startIdx + pageSize);
+    const rangeStart = startIdx + 1;
+    const rangeEnd = startIdx + pageItems.length;
+
+    listEl.innerHTML = `
+      ${pageItems.map(b => `
+        <div class="recent-activity-item">
+          <span>
+            <strong>${b.customer_name || 'Guest'}</strong>
+            booked <strong>${b.workspace_plan_name || 'a workspace'}</strong>
+          </span>
+          <span class="badge ${utils.badgeClassForStatus(b.status)}">${b.status || '—'}</span>
+        </div>
+      `).join('')}
+      <div class="table-pagination">
+        <span class="table-pagination-info">${rangeStart}–${rangeEnd} of ${total}</span>
+        <div class="table-pagination-controls">
+          <button class="btn btn-sm btn-secondary" id="activity-prev" ${this.state.page <= 1 ? 'disabled' : ''}>Previous</button>
+          <button class="btn btn-sm btn-secondary" id="activity-next" ${this.state.page >= totalPages ? 'disabled' : ''}>Next</button>
+        </div>
+      </div>
+    `;
+
+    listEl.querySelector('#activity-prev').addEventListener('click', () => {
+      this.state.page -= 1;
+      this.renderActivity();
+    });
+    listEl.querySelector('#activity-next').addEventListener('click', () => {
+      this.state.page += 1;
+      this.renderActivity();
+    });
   },
 };

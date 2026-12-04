@@ -3,7 +3,7 @@
    ========================================================================== */
 
 window.certificatesPage = {
-  state: { data: [], courses: [] },
+  state: { data: [], courses: [], page: 1, pageSize: 5 },
 
   // ASSUMPTION: no permission class for certificates was provided.
   // Defaulting to IsManagementOrReadOnly's rule (the "default policy for
@@ -61,11 +61,21 @@ window.certificatesPage = {
       return;
     }
 
+    // Pagination: show only `pageSize` certificates at a time
+    const total = this.state.data.length;
+    const { pageSize } = this.state;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    this.state.page = Math.min(Math.max(1, this.state.page), totalPages);
+    const startIdx = (this.state.page - 1) * pageSize;
+    const pageItems = this.state.data.slice(startIdx, startIdx + pageSize);
+    const rangeStart = startIdx + 1;
+    const rangeEnd = startIdx + pageItems.length;
+
     target.innerHTML = `
       <table class="data-table">
         <thead><tr><th>Cert ID</th><th>Student</th><th>Email</th><th>Course</th><th>Issue Date</th><th>Issued By</th></tr></thead>
         <tbody>
-          ${this.state.data.map(c => `
+          ${pageItems.map(c => `
             <tr>
               <td style="font-family:monospace;font-size:var(--font-size-xs);">${(c.certificate_id || '').toString().slice(0, 8)}...</td>
               <td>${c.student_name || '—'}</td>
@@ -77,7 +87,23 @@ window.certificatesPage = {
           `).join('')}
         </tbody>
       </table>
+      <div class="table-pagination">
+        <span class="table-pagination-info">${rangeStart}–${rangeEnd} of ${total}</span>
+        <div class="table-pagination-controls">
+          <button class="btn btn-sm btn-secondary" id="certs-prev" ${this.state.page <= 1 ? 'disabled' : ''}>Previous</button>
+          <button class="btn btn-sm btn-secondary" id="certs-next" ${this.state.page >= totalPages ? 'disabled' : ''}>Next</button>
+        </div>
+      </div>
     `;
+
+    target.querySelector('#certs-prev').addEventListener('click', () => {
+      this.state.page -= 1;
+      this.renderTable();
+    });
+    target.querySelector('#certs-next').addEventListener('click', () => {
+      this.state.page += 1;
+      this.renderTable();
+    });
   },
 
   async openModal() {

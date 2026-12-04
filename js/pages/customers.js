@@ -6,7 +6,7 @@
    ========================================================================== */
 
 window.customersPage = {
-  state: { data: [] },
+  state: { data: [], page: 1, pageSize: 5, search: '' },
 
   async render(container) {
     const currentUser = auth.getUser();
@@ -38,8 +38,12 @@ window.customersPage = {
       </div>
     `;
 
+    this.state.page = 1;
+    this.state.search = '';
     document.getElementById('customer-search').addEventListener('input', utils.debounce((e) => {
-      this.renderTable(e.target.value.trim().toLowerCase());
+      this.state.search = e.target.value.trim().toLowerCase();
+      this.state.page = 1; // new search starts from the first page
+      this.renderTable();
     }, 350));
 
     await this.load();
@@ -73,8 +77,9 @@ window.customersPage = {
     }
   },
 
-  renderTable(search = '') {
+  renderTable() {
     const target = document.getElementById('customers-table-container');
+    const search = this.state.search;
     let rows = this.state.data;
     if (search) {
       rows = rows.filter(c =>
@@ -88,11 +93,21 @@ window.customersPage = {
       return;
     }
 
+    // Pagination: show only `pageSize` customers at a time
+    const total = rows.length;
+    const { pageSize } = this.state;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    this.state.page = Math.min(Math.max(1, this.state.page), totalPages);
+    const startIdx = (this.state.page - 1) * pageSize;
+    const pageItems = rows.slice(startIdx, startIdx + pageSize);
+    const rangeStart = startIdx + 1;
+    const rangeEnd = startIdx + pageItems.length;
+
     target.innerHTML = `
       <table class="data-table">
         <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Total Bookings</th></tr></thead>
         <tbody>
-          ${rows.map(c => `
+          ${pageItems.map(c => `
             <tr>
               <td>${c.name || '—'}</td>
               <td>${c.email}</td>
@@ -102,6 +117,22 @@ window.customersPage = {
           `).join('')}
         </tbody>
       </table>
+      <div class="table-pagination">
+        <span class="table-pagination-info">${rangeStart}–${rangeEnd} of ${total}</span>
+        <div class="table-pagination-controls">
+          <button class="btn btn-sm btn-secondary" id="customers-prev" ${this.state.page <= 1 ? 'disabled' : ''}>Previous</button>
+          <button class="btn btn-sm btn-secondary" id="customers-next" ${this.state.page >= totalPages ? 'disabled' : ''}>Next</button>
+        </div>
+      </div>
     `;
+
+    target.querySelector('#customers-prev').addEventListener('click', () => {
+      this.state.page -= 1;
+      this.renderTable();
+    });
+    target.querySelector('#customers-next').addEventListener('click', () => {
+      this.state.page += 1;
+      this.renderTable();
+    });
   },
 };
