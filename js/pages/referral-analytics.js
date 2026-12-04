@@ -388,12 +388,41 @@
       </div>`;
   }
 
-  function leaderboardHtml(list) {
-    let body = noData();
-    if (list && list.length) {
-      const sorted = list.slice().sort((a, b) =>
-        ((b.revenue || 0) - (a.revenue || 0)) || ((b.registrations || 0) - (a.registrations || 0)));
-      body = `
+  /* ---------- paginated tables (leaderboard + performance by code) ---------- */
+  // Show only PAGE_SIZE rows at a time. Each table re-renders on its own, so
+  // changing a page never redraws the charts.
+  const PAGE_SIZE = 5;
+  const tables = {
+    leaderboard: { list: [], page: 1 },
+    codes: { list: [], page: 1 },
+  };
+
+  function paginationHtml(key, total, rangeStart, rangeEnd, totalPages) {
+    const page = tables[key].page;
+    return `
+      <div class="table-pagination">
+        <span class="table-pagination-info">${rangeStart}–${rangeEnd} of ${total}</span>
+        <div class="table-pagination-controls">
+          <button type="button" class="btn btn-sm btn-secondary" data-ra-page="${key}" data-dir="prev" ${page <= 1 ? 'disabled' : ''}>Previous</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-ra-page="${key}" data-dir="next" ${page >= totalPages ? 'disabled' : ''}>Next</button>
+        </div>
+      </div>`;
+  }
+
+  function pageSlice(key) {
+    const t = tables[key];
+    const total = t.list.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    t.page = Math.min(Math.max(1, t.page), totalPages);
+    const startIdx = (t.page - 1) * PAGE_SIZE;
+    const items = t.list.slice(startIdx, startIdx + PAGE_SIZE);
+    return { total, totalPages, startIdx, items, rangeStart: startIdx + 1, rangeEnd: startIdx + items.length };
+  }
+
+  function leaderboardInner() {
+    if (!tables.leaderboard.list.length) return noData();
+    const p = pageSlice('leaderboard');
+    return `
         <div class="rf-table-wrap">
           <table class="rf-table">
             <thead>
@@ -409,9 +438,9 @@
               </tr>
             </thead>
             <tbody>
-              ${sorted.map((i, idx) => `
+              ${p.items.map((i, idx) => `
                 <tr>
-                  <td>${idx + 1}</td>
+                  <td>${p.startIdx + idx + 1}</td>
                   <td>${S.esc(i.name)}</td>
                   <td class="rf-num">${S.esc(S.num(i.registrations))}</td>
                   <td class="rf-num">${S.esc(S.num(i.paid))}</td>
@@ -422,16 +451,14 @@
                 </tr>`).join('')}
             </tbody>
           </table>
-        </div>`;
-    }
-    return `<div class="rf-panel"><h3 class="rf-section-title">Influencer leaderboard</h3>${body}</div>`;
+        </div>
+        ${paginationHtml('leaderboard', p.total, p.rangeStart, p.rangeEnd, p.totalPages)}`;
   }
 
-  function codesHtml(list) {
-    let body = noData();
-    if (list && list.length) {
-      const sorted = list.slice().sort((a, b) => (b.registrations || 0) - (a.registrations || 0));
-      body = `
+  function codesInner() {
+    if (!tables.codes.list.length) return noData();
+    const p = pageSlice('codes');
+    return `
         <div class="rf-table-wrap">
           <table class="rf-table">
             <thead>
@@ -444,7 +471,7 @@
               </tr>
             </thead>
             <tbody>
-              ${sorted.map((c) => `
+              ${p.items.map((c) => `
                 <tr>
                   <td>${S.esc(c.code)}</td>
                   <td class="rf-num">${S.esc(S.num(c.registrations))}</td>
@@ -454,9 +481,29 @@
                 </tr>`).join('')}
             </tbody>
           </table>
-        </div>`;
-    }
-    return `<div class="rf-panel"><h3 class="rf-section-title">Performance by code</h3>${body}</div>`;
+        </div>
+        ${paginationHtml('codes', p.total, p.rangeStart, p.rangeEnd, p.totalPages)}`;
+  }
+
+  function leaderboardHtml(list) {
+    tables.leaderboard.page = 1;
+    tables.leaderboard.list = (list || []).slice().sort((a, b) =>
+      ((b.revenue || 0) - (a.revenue || 0)) || ((b.registrations || 0) - (a.registrations || 0)));
+    return `<div class="rf-panel"><h3 class="rf-section-title">Influencer leaderboard</h3><div id="ra-leaderboard">${leaderboardInner()}</div></div>`;
+  }
+
+  function codesHtml(list) {
+    tables.codes.page = 1;
+    tables.codes.list = (list || []).slice().sort((a, b) => (b.registrations || 0) - (a.registrations || 0));
+    return `<div class="rf-panel"><h3 class="rf-section-title">Performance by code</h3><div id="ra-codes">${codesInner()}</div></div>`;
+  }
+
+  function changePage(key, dir) {
+    const t = tables[key];
+    if (!t) return;
+    t.page += dir === 'next' ? 1 : -1;
+    const el = root.querySelector(key === 'leaderboard' ? '#ra-leaderboard' : '#ra-codes');
+    if (el) el.innerHTML = key === 'leaderboard' ? leaderboardInner() : codesInner();
   }
 
   function renderContent(data) {
@@ -597,7 +644,8 @@
       }
       const btn = e.target.closest('button');
       if (!btn || btn.disabled) return;
-      if (btn.id === 'ra-apply') apply();
+      if (btn.hasAttribute('data-ra-page')) changePage(btn.dataset.raPage, btn.dataset.dir);
+      else if (btn.id === 'ra-apply') apply();
       else if (btn.id === 'ra-reset') reset();
     });
 
