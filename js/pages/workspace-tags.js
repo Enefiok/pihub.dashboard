@@ -160,17 +160,19 @@ window.workspaceTagsPage = {
         await api.patch(`${CONFIG.ENDPOINTS.WORKSPACE_TAGS}${id}/`, { is_available: true, current_booking: null });
 
         // The booking must no longer show as ACTIVE once its tag is released.
-        let bookingUpdated = true;
+        let bookingErr = null;
         try {
           await this.endBooking(bookingId, tagCode);
-        } catch (bookingErr) {
-          bookingUpdated = false;
+        } catch (err) {
+          bookingErr = err;
+          console.error('Booking status update failed:', err.status, err.data || err.message);
         }
 
-        if (bookingUpdated) {
+        if (!bookingErr) {
           toast.success('Tag released');
         } else {
-          toast.error('Tag released, but the booking status could not be updated');
+          const status = bookingErr.status ? ` (${bookingErr.status})` : '';
+          toast.error(`Tag released, but the booking status could not be updated${status}: ${bookingErr.message}`);
         }
         overlay.remove();
         this.load();
