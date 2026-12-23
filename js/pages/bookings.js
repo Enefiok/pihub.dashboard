@@ -5,8 +5,6 @@
 window.bookingsPage = {
   state: { data: [], filterStatus: '', search: '', page: 1, pageSize: 5 },
 
-  // Mirrors backend accounts/permissions.py -> IsManagementOrReceptionistCreateOnly
-  // Create (walk-in) allowed for management + Receptionist; no edit/delete UI exists here.
   MANAGEMENT_ROLES: ['CEO', 'LEAD_DEVELOPER', 'ADMIN'],
 
   canCreateWalkIn() {
@@ -91,7 +89,6 @@ window.bookingsPage = {
       return;
     }
 
-    // Pagination: show only `pageSize` bookings at a time (applies to filtered rows)
     const total = rows.length;
     const { pageSize } = this.state;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -144,7 +141,7 @@ window.bookingsPage = {
   },
 
   async openWalkInModal() {
-    if (!this.canCreateWalkIn()) return; // safety net — button shouldn't be reachable anyway
+    if (!this.canCreateWalkIn()) return; 
 
     let planOptions = '<option value="">Loading plans...</option>';
     try {
@@ -152,14 +149,13 @@ window.bookingsPage = {
       const plans = data.results || data || [];
       planOptions = plans
         .filter(p => p.is_active)
-        .map(p => `<option value="${p.id}">${p.name} — ${p.duration_days} day(s) — ₦${p.price}</option>`)
+        .map(p => `<option value="${p.id}">${p.space} - ${p.name} — ${p.duration_days} day(s) — ₦${p.price}</option>`)
         .join('');
       if (!planOptions) planOptions = '<option value="">No active plans available</option>';
     } catch {
       planOptions = '<option value="">Couldn\'t load plans</option>';
     }
 
-    // Default start date/time to right now, in the format datetime-local expects
     const now = new Date();
     now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
     const defaultStart = now.toISOString().slice(0, 16);
@@ -210,7 +206,6 @@ window.bookingsPage = {
       const formData = new FormData(e.target);
       const body = Object.fromEntries(formData.entries());
 
-      // Convert the datetime-local value into a full ISO string with timezone
       if (body.start_date) {
         body.start_date = new Date(body.start_date).toISOString();
       }

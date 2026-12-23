@@ -6,6 +6,13 @@ window.workspacePlansPage = {
   state: { data: [] },
 
   WRITE_ROLES: ['CEO', 'LEAD_DEVELOPER', 'ADMIN'],
+  
+  SPACES: {
+    'WORKSPACE': 'Workspace',
+    'PRIVATE_OFFICE': 'Private Office',
+    'CONFERENCE_ROOM': 'Conference Room',
+    'SHOWROOM': 'Showroom'
+  },
 
   canWrite() {
     return auth.hasRole(...this.WRITE_ROLES);
@@ -54,10 +61,11 @@ window.workspacePlansPage = {
 
     target.innerHTML = `
       <table class="data-table">
-        <thead><tr><th>Type</th><th>Duration (days)</th><th>Price</th><th>Status</th>${canWrite ? '<th>Actions</th>' : ''}</tr></thead>
+        <thead><tr><th>Space</th><th>Type</th><th>Duration (days)</th><th>Price</th><th>Status</th>${canWrite ? '<th>Actions</th>' : ''}</tr></thead>
         <tbody>
           ${this.state.data.map(p => `
             <tr>
+              <td>${this.SPACES[p.space] || p.space || '—'}</td>
               <td>${p.name || '—'}</td>
               <td>${p.duration_days ?? '—'}</td>
               <td>${p.price != null ? `₦${p.price}` : '—'}</td>
@@ -89,7 +97,7 @@ window.workspacePlansPage = {
   },
 
   async deletePlan(id) {
-    if (!this.canWrite()) return; // extra guard; server enforces the real rule
+    if (!this.canWrite()) return; 
     if (!confirm('Delete this plan? This cannot be undone.')) return;
     try {
       await api.delete(`${CONFIG.ENDPOINTS.WORKSPACE_PLANS}${id}/`);
@@ -101,15 +109,25 @@ window.workspacePlansPage = {
   },
 
   openModal(plan = null) {
-    if (!this.canWrite()) return; // safety net — button shouldn't be reachable anyway
+    if (!this.canWrite()) return; 
 
     const isEdit = !!plan;
+    
+    const spaceOptions = Object.entries(this.SPACES)
+      .map(([key, label]) => `<option value="${key}" ${isEdit && plan.space === key ? 'selected' : ''}>${label}</option>`)
+      .join('');
 
     const overlay = utils.el(`
       <div class="modal-overlay">
         <div class="modal">
           <div class="modal-header"><h2>${isEdit ? 'Edit Plan' : 'Add New Plan'}</h2><span class="modal-close">&times;</span></div>
           <form id="plan-form">
+            <div class="form-group">
+              <label class="form-label">Space</label>
+              <select class="form-select" name="space" required>
+                ${spaceOptions}
+              </select>
+            </div>
             <div class="form-group">
               <label class="form-label">Plan Type</label>
               <select class="form-select" name="name" required>
